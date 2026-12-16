@@ -2,7 +2,7 @@
 
 SKC is a Yu-Gi-Oh! card database and toolset, live at [thesupremekingscastle.com](https://thesupremekingscastle.com). It's a one-person project, started in June 2019, that has grown from a single website into a set of front ends, APIs and data tools.
 
-This document maps the projects and how they connect. Each project gets its own section as it's mapped; so far that's **skc-site**.
+This document maps the projects and how they connect. Each project gets its own section as it's mapped; so far that's **skc-site**, **skc-rcl**, **skc-api** and **skc-suggestion-engine**.
 
 ## Project map
 
@@ -40,6 +40,11 @@ flowchart LR
     site --> api
     site --> sugg
     site --> heart
+    api -- "card and product views" --> sugg
+    api --> apidb[(MariaDB)]
+    sugg -- "gRPC: cards, products" --> go
+    sugg --> suggdb[(MongoDB)]
+    sugg -- "embeddings, rerank" --> voyage[Voyage AI]
 
     classDef ts fill:#dbeafe,stroke:#3178c6,stroke-width:2px,color:#1d1d1f
     classDef golang fill:#e0f7fb,stroke:#00add8,stroke-width:2px,color:#1d1d1f
@@ -53,7 +58,7 @@ flowchart LR
     class api,droid,batch kotlin
     class swift swiftc
     class nebu rust
-    class rcl,heart,sugg,deck,go,api,droid,batch,swift,nebu todo
+    class heart,deck,go,droid,batch,swift,nebu todo
 ```
 
 🟦 TypeScript · 🩵 Go · 🟪 Kotlin · 🟧 Swift · 🟫 Rust
@@ -87,9 +92,9 @@ pie showData title Public SKC repos by main language
 | Project | Language | What it does | Status |
 | --- | --- | --- | --- |
 | [skc-site](https://github.com/ygo-skc/skc-site) | TypeScript | The website | Mapped below |
-| [skc-rcl](https://github.com/ygo-skc/skc-rcl) | TypeScript | Shared React card UI - previews, card art, frame colours | To map |
-| [skc-api](https://github.com/ygo-skc/skc-api) | Kotlin | Cards, products, ban lists, search, stats | To map |
-| [skc-suggestion-engine](https://github.com/ygo-skc/skc-suggestion-engine) | Go | Card links, archetypes, trending, card of the day | To map |
+| [skc-rcl](https://github.com/ygo-skc/skc-rcl) | TypeScript | Shared React card UI - previews, card art, frame colours | Mapped below |
+| [skc-api](https://github.com/ygo-skc/skc-api) | Kotlin | Cards, products, ban lists, search, stats | Mapped below |
+| [skc-suggestion-engine](https://github.com/ygo-skc/skc-suggestion-engine) | Go | Card links, archetypes, similar cards, trending, card of the day | Mapped below |
 | [skc-deck-api](https://github.com/ygo-skc/skc-deck-api) | Go | - | To map |
 | [skc-go](https://github.com/ygo-skc/skc-go) | Go | Shared Go code | To map |
 | [skc-batch](https://github.com/ygo-skc/skc-batch) | Kotlin | - | To map |
@@ -194,3 +199,164 @@ flowchart LR
 ```
 
 Dependencies are kept current by Renovate.
+
+---
+
+## skc-rcl - the component library
+
+The shared React component library behind SKC's web UI: card previews, card art, attribute and level icons, frame colours, stat tiles and tables. It's published to npm as [`skc-rcl`](https://www.npmjs.com/package/skc-rcl), and every component can be browsed live in its [Storybook](https://ygo-skc.github.io/skc-rcl).
+
+| | |
+| --- | --- |
+| Stack | React 19, TypeScript, MUI 9 (peer dependency), rollup |
+| Testing | Jest + Testing Library (13 test files) |
+| Docs | Storybook (24 stories), deployed to GitHub Pages |
+| Quality gates | GitHub Actions: unit tests, build (library and Storybook), eslint |
+| Distribution | npm package with CommonJS, ES module and type definitions |
+| Size | ~1.1k lines of TypeScript, 2,000+ commits since March 2023 |
+
+### What's inside
+
+```mermaid
+flowchart LR
+    subgraph rcl [skc-rcl]
+        direction TB
+        card[Card UI<br/>YGOCard, YGOCardPreview,<br/>attribute and level icons,<br/>frame colour indicators]
+        photo[Images<br/>card art, product covers]
+        display[Data display<br/>Section, Tile, SKCTable,<br/>stat grid, date badges, pie chart]
+    end
+
+    rcl -- "npm package" --> site[skc-site]
+    rcl -- "Storybook" --> pages[GitHub Pages]
+```
+
+### Engineering highlights
+
+- **Consumer-agnostic by design.** The library ships neutral defaults and never takes on a site's palette. Each app themes components through `--<component>-*` CSS custom properties, so the same card preview fits any SKC front end.
+- **Text follows the app's theme.** Components use MUI Typography variants and set no font sizes of their own, so they match whatever theme the app uses.
+- **One source of truth for card colours.** Card frame and ATK/DEF colours live here only, and tests check that any copy stays identical to the source.
+- **Semantic markup.** Label/value facts use `<dl>`, tables use scoped headers, and icons carry alt text ("Dark attribute", "Level").
+- **Self-contained bundle.** Icons are bundled as data URIs and each component's CSS is injected at runtime, so apps only install the package.
+
+---
+
+## skc-api - the card database API
+
+The original SKC backend: a REST API over the card database that serves cards, products, ban lists, card search and browse, and database stats. It has been running since June 2019, alongside the website.
+
+| | |
+| --- | --- |
+| Stack | Kotlin, Spring Boot 4 (WebFlux), coroutines, Spring Data JPA |
+| Database | MariaDB |
+| API docs | OpenAPI / Swagger UI, generated from the code |
+| Testing | JUnit unit tests, Cucumber integration tests (6 feature files), Gatling load tests in Scala |
+| Quality gates | GitHub Actions builds and runs the tests on every push; ktlint enforces the official Kotlin style |
+| Observability | OpenTelemetry tracing, structured JSON logs |
+| Hosting | Docker container on AWS |
+| Size | ~5.1k lines of Kotlin, 2,200+ commits since 2019 |
+
+### How a request flows
+
+```mermaid
+flowchart LR
+    client([skc-site and other clients]) --> filters[Request and response filters<br/>logging, tracing, cache headers]
+    filters --> controllers[Controllers<br/>card, search, browse, product,<br/>ban list, stats, status]
+    controllers --> services[Services<br/>business logic, ban list diffs,<br/>browse criteria]
+    services --> dao[DAO layer<br/>JDBC and Hibernate]
+    dao --> db[(MariaDB)]
+    services -- "card and product views" --> sugg[skc-suggestion-engine]
+```
+
+Card and product views are reported to the suggestion engine in the background, which is what powers the site's Trending section.
+
+### What it serves
+
+| Area | What clients get |
+| --- | --- |
+| Cards | A card's full details, search by name, browse by criteria (attribute, type, level...) |
+| Products | Every product, by type, and a product's full card list |
+| Ban lists | Available list dates per format, a list's cards, and what was added or removed since the previous list |
+| Stats | Database totals and monster type breakdowns |
+| Status | The API's health and its downstream services' |
+
+### Engineering highlights
+
+- **Non-blocking end to end.** Built on WebFlux with Kotlin coroutines, so independent queries run concurrently and request context (logs, traces) follows across threads.
+- **Ban list diffs.** The API works out what changed between two lists, which drives the site's "What changed" view.
+- **Three layers of testing.** Fast unit tests, Cucumber scenarios that read like plain-English specs, and Gatling simulations for load.
+- **Caching where it pays.** Responses carry short client cache headers (never for server errors), and rarely changing data like browse criteria is cached in memory.
+- **Lean runtime.** Unused dependencies (Tomcat, HTTP/3, AspectJ) are excluded, and the app runs on a minimal JRE image.
+
+---
+
+## skc-suggestion-engine - suggestions, search and trending
+
+A Go service that adds the "smart" layer on top of the card data. It works out how cards relate to each other, finds similar cards with AI-powered hybrid search, decides archetype membership, picks a card of the day, and tracks what's trending. It started in June 2022 as a way to learn Go.
+
+| | |
+| --- | --- |
+| Stack | Go, chi router, gRPC + Protocol Buffers |
+| Database | MongoDB Atlas, with Atlas Vector Search and Atlas Search |
+| AI | Voyage AI embeddings and reranking |
+| Testing | Go unit tests (testify) with mocked dependencies |
+| Quality gates | GitHub Actions unit tests, CodeQL security scanning |
+| Hosting | Docker container on AWS, HTTPS only (TLS 1.3, HTTP/2) |
+| Size | ~3.3k lines of Go, 1,200+ commits since 2022 |
+
+### How it fits
+
+```mermaid
+flowchart LR
+    site[skc-site] --> engine
+    api[skc-api] -- "card and product views" --> engine
+
+    subgraph engine [skc-suggestion-engine]
+        direction TB
+        handlers[HTTP handlers<br/>validation, gzip, logging]
+        suggest[Suggest<br/>card text parsing, ranking]
+        handlers --> suggest
+    end
+
+    engine -- "gRPC" --> ygo[ygo-service<br/>in skc-go]
+    ygo --> carddb[(Card database)]
+    engine --> mongo[(MongoDB<br/>traffic, card of the day,<br/>archetypes, embeddings,<br/>card mechanics)]
+    engine -- "embed and rerank" --> voyage[Voyage AI]
+```
+
+Card data comes from `ygo-service` over gRPC; the engine's own data (traffic, card of the day, archetypes, embeddings, mechanics) lives in MongoDB.
+
+### What it serves
+
+| Area | What clients get |
+| --- | --- |
+| Card suggestions | The materials and cards a card names, the cards that name it, and related archetypes - one card or a batch |
+| Similar cards | Cards whose text reads like a given card's |
+| Semantic search | Free-text search over card text |
+| Product suggestions | The cards a product's contents link to |
+| Archetypes | An archetype's members, plus cards included or excluded by card text |
+| Card mechanics | A card's text broken into fields: summoning requirements, per-effect tags, frequency |
+| Card of the day | One card picked and cached each day |
+| Trending | The most viewed cards and products, with their change over time |
+| Status | The engine's health and its downstream dependencies |
+
+### How similar cards are found
+
+```mermaid
+flowchart LR
+    q[Card text or query] --> embed[Embed with<br/>Voyage AI]
+    embed --> vec[Vector search<br/>meaning]
+    q --> bm25[BM25 text search<br/>keywords]
+    vec --> rrf[Reciprocal Rank Fusion<br/>65% vector, 35% text]
+    bm25 --> rrf
+    rrf --> boost[Small boosts for shared<br/>type, attribute, monster type<br/>similar cards only]
+    boost --> rerank[Rerank top 30<br/>with Voyage AI]
+    rerank --> hydrate[Card details<br/>from ygo-service]
+```
+
+### Engineering highlights
+
+- **Hybrid search.** Vector search catches cards that mean the same thing, BM25 catches exact wording, and Reciprocal Rank Fusion blends the two before a reranker orders the final list. Retrieval, fusion and boosts all run inside one MongoDB aggregation pipeline.
+- **Concurrent by default.** Independent calls fan out in parallel, using wait groups and channels - for example, an archetype is looked up three ways at once.
+- **Built to run small.** The container runs under a 60 MiB memory cap, so the code avoids allocations: pooled gzip writers and lean database projections.
+- **Fails soft.** Batch endpoints return valid, empty results for empty or partly unknown input, and the status endpoint reports each dependency separately instead of failing as a whole.
+- **Documented in depth.** A system design doc pins down every endpoint's contract, algorithm and tuning numbers, with sequence diagrams.
