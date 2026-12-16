@@ -1,72 +1,56 @@
-# The Supreme King's Castle (SKC) - system overview
+# My biggest project - SKC
 
 SKC is a Yu-Gi-Oh! card database and toolset, live at [thesupremekingscastle.com](https://thesupremekingscastle.com). It's a one-person project, started in June 2019, that has grown from a single website into a set of front ends, APIs and data tools.
 
-This document maps the projects and how they connect. Each project gets its own section as it's mapped; so far that's **skc-site**, **skc-rcl**, **skc-api**, **skc-suggestion-engine**, **skc-go**, **skc-deck-api**, **nebu-api** and **skc-swift**.
+This document maps the projects and how they connect, with a section for each.
+
+**Jump to:** [skc-site](#skc-site---the-website) · [skc-swift](#skc-swift---the-ios-app) · [skc-droid](#skc-droid---the-android-app) · [skc-rcl](#skc-rcl---the-component-library) · [skc-api](#skc-api---the-card-database-api) · [skc-suggestion-engine](#skc-suggestion-engine---suggestions-search-and-trending) · [skc-go](#skc-go---ygo-service-and-the-shared-go-module) · [skc-deck-api](#skc-deck-api---deck-lists) · [nebu-api](#nebu-api---card-prices) · [heart-api](#heart-api---content-and-community)
 
 ## Project map
 
-The projects live in the [ygo-skc](https://github.com/ygo-skc) org, plus heart-api from [project-next](https://github.com/project-next). Boxes are coloured by language; solid borders are mapped, dashed ones are still to be mapped.
+The projects live in the [ygo-skc](https://github.com/ygo-skc) org, plus heart-api from [project-next](https://github.com/project-next). Boxes are coloured by language; each project's own section shows its databases and outside services.
 
 ```mermaid
 flowchart LR
-    reader([Reader's browser])
+    subgraph apps [Apps]
+        direction TB
+        site[skc-site<br/>web app]
+        swift[skc-swift<br/>iOS and iPadOS]
+        droid[skc-droid<br/>Android, unreleased]
+    end
+    rcl[skc-rcl<br/>component library] -. "npm package" .-> site
 
-    subgraph skc [ygo-skc]
-        direction LR
-        subgraph frontends [Front ends]
-            site[skc-site<br/>web app]
-            rcl[skc-rcl<br/>component library]
-            swift[skc-swift<br/>iOS and iPadOS]
-            droid[skc-droid<br/>Android]
-        end
-
-        subgraph services [Services]
-            api[skc-api<br/>cards, products, ban lists]
-            sugg[skc-suggestion-engine<br/>suggestions, trending]
-            deck[skc-deck-api<br/>deck lists]
-            nebu[nebu-api<br/>card prices]
-            go[skc-go<br/>ygo-service + shared Go module]
-        end
+    subgraph public [APIs every app calls]
+        direction TB
+        api[skc-api<br/>cards, products, ban lists]
+        sugg[skc-suggestion-engine<br/>suggestions, trending]
+        heart[heart-api<br/>project-next<br/>YouTube, events, messages]
     end
 
-    subgraph pn [project-next]
-        heart[heart-api<br/>YouTube, events, messages]
+    subgraph internal [Behind the scenes]
+        direction TB
+        go[skc-go<br/>ygo-service + shared Go module]
+        deck[skc-deck-api<br/>deck lists]
+        nebu[nebu-api<br/>card prices]
     end
 
-    reader --> site
-    rcl -. npm package .-> site
-    site --> api
-    site --> sugg
-    site --> heart
-    api -- "card and product views" --> sugg
-    api --> apidb[(Card database<br/>MySQL / MariaDB)]
-    go --> apidb
-    go -. "shared module" .-> deck
-    deck -- "gRPC: card data" --> go
-    deck --> deckdb[(MongoDB<br/>deck lists)]
-    nebu -- "price search" --> market[Card marketplace]
-    sugg -- "gRPC: cards, products" --> go
-    sugg --> suggdb[(MongoDB)]
-    sugg -- "embeddings, rerank" --> voyage[Voyage AI]
-    swift --> api
-    swift --> sugg
-    swift --> heart
-    swift -- "gRPC: ban list timelines,<br/>scores, releases" --> go
+    apps ==> public
+    swift -. "gRPC" .-> go
+    api -- "views" --> sugg
+    sugg -- "gRPC" --> go
+    deck -- "gRPC" --> go
 
     classDef ts fill:#dbeafe,stroke:#3178c6,stroke-width:2px,color:#1d1d1f
     classDef golang fill:#e0f7fb,stroke:#00add8,stroke-width:2px,color:#1d1d1f
     classDef kotlin fill:#ede4ff,stroke:#7f52ff,stroke-width:2px,color:#1d1d1f
     classDef swiftc fill:#ffe8de,stroke:#f05138,stroke-width:2px,color:#1d1d1f
     classDef rust fill:#f3e9e2,stroke:#a0522d,stroke-width:2px,color:#1d1d1f
-    classDef todo stroke-dasharray:5 4
 
     class site,rcl,heart ts
     class sugg,deck,go golang
     class api,droid kotlin
     class swift swiftc
     class nebu rust
-    class heart,droid todo
 ```
 
 🟦 TypeScript · 🩵 Go · 🟪 Kotlin · 🟧 Swift · 🟫 Rust
@@ -83,6 +67,7 @@ flowchart LR
 ![Rust](https://img.shields.io/badge/rust-%23000000.svg?style=for-the-badge&logo=rust&logoColor=white)
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'pie1': '#00ADD8', 'pie2': '#7F52FF', 'pie3': '#3178C6', 'pie4': '#F05138', 'pie5': '#A0522D', 'pieSectionTextColor': '#ffffff', 'pieStrokeColor': '#ffffff'}}}%%
 pie showData title Public SKC repos by main language
     "Go" : 3
     "Kotlin" : 2
@@ -97,18 +82,18 @@ pie showData title Public SKC repos by main language
 - **Swift:** the iOS app.
 - **Rust:** the new kid, still settling in at `nebu-api`.
 
-| Project | Language | What it does | Status |
+| Project | Language | What it does | Code |
 | --- | --- | --- | --- |
-| [skc-site](https://github.com/ygo-skc/skc-site) | TypeScript | The website | Mapped below |
-| [skc-rcl](https://github.com/ygo-skc/skc-rcl) | TypeScript | Shared React card UI - previews, card art, frame colours | Mapped below |
-| [skc-api](https://github.com/ygo-skc/skc-api) | Kotlin | Cards, products, ban lists, search, stats | Mapped below |
-| [skc-suggestion-engine](https://github.com/ygo-skc/skc-suggestion-engine) | Go | Card links, archetypes, similar cards, trending, card of the day | Mapped below |
-| [skc-deck-api](https://github.com/ygo-skc/skc-deck-api) | Go | Stores and serves deck lists | Mapped below |
-| [skc-go](https://github.com/ygo-skc/skc-go) | Go | ygo-service (gRPC card data) and the shared Go module | Mapped below |
-| [nebu-api](https://github.com/ygo-skc/nebu-api) | Rust | Card prices by set and rarity | Mapped below |
-| [skc-swift](https://github.com/ygo-skc/skc-swift) | Swift | iOS and iPadOS app | Mapped below |
-| [skc-droid](https://github.com/ygo-skc/SKCDroid) | Kotlin | Android app | To map |
-| [heart-api](https://github.com/project-next/heart-api) | TypeScript | YouTube uploads, events and site messages (lives in project-next) | To map |
+| [skc-site](#skc-site---the-website) | TypeScript | The website | [repo](https://github.com/ygo-skc/skc-site) |
+| [skc-rcl](#skc-rcl---the-component-library) | TypeScript | Shared React card UI - previews, card art, frame colours | [repo](https://github.com/ygo-skc/skc-rcl) |
+| [skc-api](#skc-api---the-card-database-api) | Kotlin | Cards, products, ban lists, search, stats | [repo](https://github.com/ygo-skc/skc-api) |
+| [skc-suggestion-engine](#skc-suggestion-engine---suggestions-search-and-trending) | Go | Card links, archetypes, similar cards, trending, card of the day | [repo](https://github.com/ygo-skc/skc-suggestion-engine) |
+| [skc-deck-api](#skc-deck-api---deck-lists) | Go | Stores and serves deck lists | [repo](https://github.com/ygo-skc/skc-deck-api) |
+| [skc-go](#skc-go---ygo-service-and-the-shared-go-module) | Go | ygo-service (gRPC card data) and the shared Go module | [repo](https://github.com/ygo-skc/skc-go) |
+| [nebu-api](#nebu-api---card-prices) | Rust | Card prices by set and rarity | [repo](https://github.com/ygo-skc/nebu-api) |
+| [skc-swift](#skc-swift---the-ios-app) | Swift | iOS and iPadOS app, on the [App Store](https://apps.apple.com/app/id6737700875) | [repo](https://github.com/ygo-skc/skc-swift) |
+| [skc-droid](#skc-droid---the-android-app) | Kotlin | Android app, not yet released | [repo](https://github.com/ygo-skc/SKCDroid) |
+| [heart-api](#heart-api---content-and-community) | TypeScript | YouTube uploads, events and site messages (lives in project-next) | [repo](https://github.com/project-next/heart-api) |
 
 ---
 
@@ -130,6 +115,9 @@ The web front end of SKC: search every card, browse by type and attribute, read 
 Since v3.0.0 (October 2026), the site has been written entirely with agentic AI coding tools. The goal is to learn and adopt AI on a real product with real readers, not a demo. Since then, 240+ commits have gone through that workflow.
 
 The engineering standards didn't change. Every change still goes through tests, type checks and lint, and the AI works from written project rules for design, accessibility and behaviour. Changes are reviewed and committed in small pieces.
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### Where its data comes from
 
@@ -207,6 +195,10 @@ flowchart LR
 
 Dependencies are kept current by Renovate.
 
+</details>
+
+[↑ Back to the project map](#project-map)
+
 ---
 
 ## skc-rcl - the component library
@@ -222,15 +214,19 @@ The shared React component library behind SKC's web UI: card previews, card art,
 | Distribution | npm package with CommonJS, ES module and type definitions |
 | Size | ~1.1k lines of TypeScript, 2,000+ commits since March 2023 |
 
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
+
 ### What's inside
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph rcl [skc-rcl]
-        direction TB
+        direction LR
         card[Card UI<br/>YGOCard, YGOCardPreview,<br/>attribute and level icons,<br/>frame colour indicators]
         photo[Images<br/>card art, product covers]
         display[Data display<br/>Section, Tile, SKCTable,<br/>stat grid, date badges, pie chart]
+        card ~~~ photo ~~~ display
     end
 
     rcl -- "npm package" --> site[skc-site]
@@ -244,6 +240,10 @@ flowchart LR
 - **One source of truth for card colours.** Card frame and ATK/DEF colours live here only, and tests check that any copy stays identical to the source.
 - **Semantic markup.** Label/value facts use `<dl>`, tables use scoped headers, and icons carry alt text ("Dark attribute", "Level").
 - **Self-contained bundle.** Icons are bundled as data URIs and each component's CSS is injected at runtime, so apps only install the package.
+
+</details>
+
+[↑ Back to the project map](#project-map)
 
 ---
 
@@ -261,6 +261,9 @@ The original SKC backend: a REST API over the card database that serves cards, p
 | Observability | OpenTelemetry tracing, structured JSON logs |
 | Hosting | Docker container on AWS |
 | Size | ~5.1k lines of Kotlin, 2,200+ commits since 2019 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### How a request flows
 
@@ -294,6 +297,10 @@ Card and product views are reported to the suggestion engine in the background, 
 - **Caching where it pays.** Responses carry short client cache headers (never for server errors), and rarely changing data like browse criteria is cached in memory.
 - **Lean runtime.** Unused dependencies (Tomcat, HTTP/3, AspectJ) are excluded, and the app runs on a minimal JRE image.
 
+</details>
+
+[↑ Back to the project map](#project-map)
+
 ---
 
 ## skc-suggestion-engine - suggestions, search and trending
@@ -310,11 +317,14 @@ A Go service that adds the "smart" layer on top of the card data. It works out h
 | Hosting | Docker container on AWS, HTTPS only (TLS 1.3, HTTP/2) |
 | Size | ~3.3k lines of Go, 1,200+ commits since 2022 |
 
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
+
 ### How it fits
 
 ```mermaid
 flowchart LR
-    site[skc-site] --> engine
+    apps[skc-site and<br/>the mobile apps] --> engine
     api[skc-api] -- "card and product views" --> engine
 
     subgraph engine [skc-suggestion-engine]
@@ -355,7 +365,7 @@ flowchart LR
     q --> bm25[BM25 text search<br/>keywords]
     vec --> rrf[Reciprocal Rank Fusion<br/>65% vector, 35% text]
     bm25 --> rrf
-    rrf --> boost[Small boosts for shared<br/>type, attribute, monster type<br/>similar cards only]
+    rrf --> boost["Boost matching type,<br/>attribute, monster type<br/>(similar cards only)"]
     boost --> rerank[Rerank top 30<br/>with Voyage AI]
     rerank --> hydrate[Card details<br/>from ygo-service]
 ```
@@ -367,6 +377,10 @@ flowchart LR
 - **Built to run small.** The container runs under a 60 MiB memory cap, so the code avoids allocations: pooled gzip writers and lean database projections.
 - **Fails soft.** Batch endpoints return valid, empty results for empty or partly unknown input, and the status endpoint reports each dependency separately instead of failing as a whole.
 - **Documented in depth.** A system design doc pins down every endpoint's contract, algorithm and tuning numbers, with sequence diagrams.
+
+</details>
+
+[↑ Back to the project map](#project-map)
 
 ---
 
@@ -383,6 +397,9 @@ A Go monorepo holding two things the other Go services build on: **ygo-service**
 | Quality gates | CodeQL security scanning |
 | Hosting | Docker container on AWS, gRPC over TLS |
 | Size | ~2.8k lines of Go, 450+ commits since January 2025 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### How it fits
 
@@ -422,6 +439,10 @@ The contracts live in `common`, so ygo-service and every client compile against 
 - **Shared plumbing.** Request-scoped structured logging, interceptors and middleware come from `common`, so every Go service logs the same fields the same way.
 - **Defensive defaults.** TLS, keepalives, message size and header caps are set on the server, and it fails fast at startup if the database isn't reachable.
 
+</details>
+
+[↑ Back to the project map](#project-map)
+
 ---
 
 ## skc-deck-api - deck lists
@@ -436,6 +457,9 @@ A Go API for storing and retrieving Yu-Gi-Oh! deck lists. It checks every submit
 | Quality gates | GitHub Actions unit tests, CodeQL security scanning |
 | Hosting | Docker container on AWS, HTTPS only (HTTP/2) |
 | Size | ~1k lines of Go, 370+ commits since January 2024 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### How a deck list is saved
 
@@ -467,6 +491,10 @@ Only the quantity and card ID on each line are read - card names and headings ar
 - **Normalised storage.** Lists are rewritten into one canonical format before they're stored, and card details are filled in from live card data when read, so stored decks never hold stale card text.
 - **Shared foundations.** The gRPC client, logging and middleware come from the skc-go module, the same plumbing the suggestion engine uses.
 
+</details>
+
+[↑ Back to the project map](#project-map)
+
 ---
 
 ## nebu-api - card prices
@@ -478,6 +506,9 @@ The newest and smallest SKC service, written in Rust: given a card name, it retu
 | Stack | Rust (2024 edition), axum, tokio, reqwest, serde |
 | Logging | Structured JSON logs (tracing) |
 | Size | ~460 lines of Rust, 40+ commits since April 2026 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### How a price lookup works
 
@@ -497,19 +528,27 @@ nebu-api narrows the search to Yu-Gi-Oh! singles, sorts by market price, keeps o
 - **Tuned for a tiny footprint.** The release build uses link-time optimisation, a single codegen unit, stripped symbols and abort on panic, and swaps in the jemalloc allocator.
 - **Small responses.** Responses over 1 KB are gzip-compressed, and every response carries a short cache header.
 
+</details>
+
+[↑ Back to the project map](#project-map)
+
 ---
 
 ## skc-swift - the iOS app
 
-SKC as a native iPhone and iPad app, written in SwiftUI: search, browse, ban lists, trending, and AI-powered card suggestions. It's a pure client, started in January 2023, that reads from the same backends as the website - and calls ygo-service directly over gRPC.
+SKC as a native iPhone and iPad app, written in SwiftUI: search, browse, ban lists, trending, and AI-powered card suggestions. It's live on the [App Store](https://apps.apple.com/app/id6737700875). It's a pure client, started in January 2023, that reads from the same backends as the website - and calls ygo-service directly over gRPC.
 
 | | |
 | --- | --- |
 | Stack | Swift, SwiftUI, SwiftData, gRPC Swift 2 + Protocol Buffers, Kingfisher |
 | Platforms | iOS and iPadOS 18.6+, with iOS 26 touches where available |
+| Status | Live on the [App Store](https://apps.apple.com/app/id6737700875) |
 | Sync | Recently viewed history synced across the user's devices with iCloud |
 | Testing | XCTest unit and UI test targets |
 | Size | ~14.5k lines of Swift, 1,100+ commits since January 2023 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
 
 ### How it fits
 
@@ -537,26 +576,22 @@ REST covers most screens; gRPC serves ban list timelines, Genesys scores and pro
 ### Screens
 
 ```mermaid
-flowchart TB
+flowchart LR
     subgraph tabs [Tabs]
-        home[Home<br/>stats, card of the day,<br/>released on this day,<br/>upcoming products, YouTube]
-        restrictions[Restrictions<br/>TCG, Master Duel, Genesys,<br/>any past list]
-        browse[Browse<br/>cards and products<br/>with filters]
-        trending[Trending<br/>cards and products,<br/>rank changes]
-        search[Search<br/>live search, suggestions,<br/>recently viewed]
+        direction TB
+        home[Home<br/>card of the day, releases,<br/>upcoming products, YouTube]
+        restrictions[Restrictions<br/>TCG, Master Duel, Genesys]
+        browse[Browse<br/>cards and products]
+        trending[Trending<br/>cards and products]
+        search[Search<br/>results, picks, recents]
     end
 
     card[Card<br/>stats, effect breakdown,<br/>releases, ban history,<br/>suggestions, similar cards]
     product[Product<br/>contents, metric charts,<br/>suggestions]
     archetype[Archetype<br/>members, inclusions,<br/>exclusions]
 
-    home --> card
-    restrictions --> card
-    browse --> card
-    browse --> product
-    trending --> card
-    trending --> product
-    search --> card
+    home & restrictions & browse & trending & search --> card
+    browse & trending --> product
     card <--> product
     card --> archetype
 ```
@@ -568,3 +603,124 @@ flowchart TB
 - **Consistent loading states.** Nearly every section shares one pattern: a loading view, an error view with Retry, and an empty state.
 - **Caching built in.** Responses are cached with `URLCache` and images with Kingfisher, each with size and time limits; Settings shows each cache's size and lets the user clear it.
 - **Genesys support.** Alongside TCG and Master Duel ban lists, the app shows the Genesys point format, with score ranges and sorting.
+
+</details>
+
+[↑ Back to the project map](#project-map)
+
+---
+
+## skc-droid - the Android app
+
+SKC's Android app, built with Jetpack Compose and Material 3. It's an early build, started in November 2025, and hasn't been released on Google Play yet. So far it covers the home feed, trending, search and the card screen.
+
+| | |
+| --- | --- |
+| Stack | Kotlin, Jetpack Compose, Material 3, Navigation 3, Retrofit + Moshi, Coil |
+| Platforms | Android 13+ (API 33), targeting API 36 |
+| Status | In development, not on Google Play |
+| Size | ~2.9k lines of Kotlin, 260+ commits since November 2025 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
+
+### How it fits
+
+```mermaid
+flowchart LR
+    subgraph app [skc-droid]
+        direction TB
+        ui[Compose screens<br/>Home, Trending, Card,<br/>search overlay]
+        vms[ViewModels]
+        repo[Repositories]
+        svc[Retrofit services]
+        ui --> vms --> repo --> svc
+    end
+
+    svc -- "stats, cards, search" --> api[skc-api]
+    svc -- "card of the day, trending" --> sugg[skc-suggestion-engine]
+    svc -- "upcoming products" --> heart[heart-api]
+```
+
+### Screens
+
+```mermaid
+flowchart TB
+    home[Home<br/>database stats, card of the day,<br/>upcoming products]
+    trending[Trending<br/>cards and products]
+    search{{Search overlay}}
+    card[Card<br/>stats, products it's in]
+
+    home --> card
+    trending --> card
+    search --> card
+```
+
+### Engineering highlights
+
+- **Modern Android stack.** Jetpack Compose with Material 3 and the new Navigation 3 library, where the back stack is a plain list the app owns.
+- **Layered like the iOS app.** Screens talk to ViewModels, which go through repositories to typed Retrofit services, so each layer can be swapped or tested on its own.
+- **Same backends, same look.** It reads from the same APIs as the website and iOS app, and carries the card frame colours and date badges over from the rest of SKC.
+
+</details>
+
+[↑ Back to the project map](#project-map)
+
+---
+
+## heart-api - content and community
+
+A TypeScript and Express API in the [project-next](https://github.com/project-next) org that serves the content around SKC rather than card data: recent YouTube uploads, upcoming events (like product releases), and site messages. It's built to be shared - any of my sites, channels or podcasts can use it - and has been running since May 2021.
+
+| | |
+| --- | --- |
+| Stack | TypeScript, Node.js, Express 5, Mongoose |
+| Database | MongoDB |
+| Auth | Signed tokens (JWT) protect the routes that write data or reach private YouTube features |
+| Testing | Mocha unit tests with c8 coverage, Cucumber integration tests, Stryker mutation testing |
+| Quality gates | GitHub Actions: unit tests and eslint |
+| Hosting | Docker container on AWS |
+| Size | ~1.2k lines of TypeScript, 2,400+ commits since May 2021 |
+
+<details>
+<summary><b>Diagrams and engineering highlights</b></summary>
+
+### How it fits
+
+```mermaid
+flowchart LR
+    site[skc-site] --> heart
+    swift[skc-swift] --> heart
+    droid[skc-droid] --> heart
+
+    subgraph heart [heart-api]
+        direction TB
+        routes[Express routes<br/>auth middleware]
+        ctrl[Controllers]
+        routes --> ctrl
+    end
+
+    ctrl --> mongo[(MongoDB<br/>messages, events)]
+    ctrl -- "uploads, video info,<br/>comments" --> yt[YouTube Data API]
+```
+
+### What it serves
+
+| Area | What clients get |
+| --- | --- |
+| YouTube | A channel's recent uploads and a video's details |
+| Giveaways | A random winner picked from a video's commenters who left the required code |
+| Messages | Announcements for a site's readers, such as the SKC messages popup |
+| Events | Upcoming dates for a service, such as the upcoming TCG products on SKC's home page |
+| Status | The API's health |
+
+### Engineering highlights
+
+- **One API, many front ends.** Content that isn't card data lives in one place, so the website and both mobile apps show the same messages and events.
+- **Token-protected writes.** Reads are open, while adding messages and events or using the giveaway tool needs a short-lived signed token.
+- **Fewer calls to YouTube.** Video lookups are memoised, which saves YouTube API quota and speeds up repeat requests.
+- **Tested three ways.** Unit tests with coverage, Cucumber scenarios against the running API, and Stryker mutation testing to check that the tests catch real changes.
+
+</details>
+
+[↑ Back to the project map](#project-map)
