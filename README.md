@@ -2,7 +2,7 @@
 
 SKC is a Yu-Gi-Oh! card database and toolset, live at [thesupremekingscastle.com](https://thesupremekingscastle.com). It's a one-person project, started in June 2019, that has grown from a single website into a set of front ends, APIs and data tools.
 
-This document maps the projects and how they connect. Each project gets its own section as it's mapped; so far that's **skc-site**, **skc-rcl**, **skc-api** and **skc-suggestion-engine**.
+This document maps the projects and how they connect. Each project gets its own section as it's mapped; so far that's **skc-site**, **skc-rcl**, **skc-api**, **skc-suggestion-engine**, **skc-go**, **skc-deck-api**, **nebu-api** and **skc-swift**.
 
 ## Project map
 
@@ -17,17 +17,16 @@ flowchart LR
         subgraph frontends [Front ends]
             site[skc-site<br/>web app]
             rcl[skc-rcl<br/>component library]
-            swift[skc-swift<br/>iOS]
+            swift[skc-swift<br/>iOS and iPadOS]
             droid[skc-droid<br/>Android]
         end
 
         subgraph services [Services]
             api[skc-api<br/>cards, products, ban lists]
             sugg[skc-suggestion-engine<br/>suggestions, trending]
-            deck[skc-deck-api]
-            nebu[nebu-api]
-            batch[skc-batch]
-            go[skc-go<br/>shared Go code]
+            deck[skc-deck-api<br/>deck lists]
+            nebu[nebu-api<br/>card prices]
+            go[skc-go<br/>ygo-service + shared Go module]
         end
     end
 
@@ -41,10 +40,19 @@ flowchart LR
     site --> sugg
     site --> heart
     api -- "card and product views" --> sugg
-    api --> apidb[(MariaDB)]
+    api --> apidb[(Card database<br/>MySQL / MariaDB)]
+    go --> apidb
+    go -. "shared module" .-> deck
+    deck -- "gRPC: card data" --> go
+    deck --> deckdb[(MongoDB<br/>deck lists)]
+    nebu -- "price search" --> market[Card marketplace]
     sugg -- "gRPC: cards, products" --> go
     sugg --> suggdb[(MongoDB)]
     sugg -- "embeddings, rerank" --> voyage[Voyage AI]
+    swift --> api
+    swift --> sugg
+    swift --> heart
+    swift -- "gRPC: ban list timelines,<br/>scores, releases" --> go
 
     classDef ts fill:#dbeafe,stroke:#3178c6,stroke-width:2px,color:#1d1d1f
     classDef golang fill:#e0f7fb,stroke:#00add8,stroke-width:2px,color:#1d1d1f
@@ -55,10 +63,10 @@ flowchart LR
 
     class site,rcl,heart ts
     class sugg,deck,go golang
-    class api,droid,batch kotlin
+    class api,droid kotlin
     class swift swiftc
     class nebu rust
-    class heart,deck,go,droid,batch,swift,nebu todo
+    class heart,droid todo
 ```
 
 🟦 TypeScript · 🩵 Go · 🟪 Kotlin · 🟧 Swift · 🟫 Rust
@@ -77,7 +85,7 @@ flowchart LR
 ```mermaid
 pie showData title Public SKC repos by main language
     "Go" : 3
-    "Kotlin" : 3
+    "Kotlin" : 2
     "TypeScript" : 2
     "Swift" : 1
     "Rust" : 1
@@ -85,7 +93,7 @@ pie showData title Public SKC repos by main language
 
 - **TypeScript + React:** the website and the component library it's built from. Once I started using TypeScript, plain JavaScript and I stopped talking.
 - **Go:** my favourite these days 🐹, and it keeps taking over more of the backend - the suggestion engine, the deck API and the shared `skc-go` module.
-- **Kotlin:** the original API, the Android app and batch jobs. Java got fully phased out.
+- **Kotlin:** the original API and the Android app. Java got fully phased out.
 - **Swift:** the iOS app.
 - **Rust:** the new kid, still settling in at `nebu-api`.
 
@@ -95,11 +103,10 @@ pie showData title Public SKC repos by main language
 | [skc-rcl](https://github.com/ygo-skc/skc-rcl) | TypeScript | Shared React card UI - previews, card art, frame colours | Mapped below |
 | [skc-api](https://github.com/ygo-skc/skc-api) | Kotlin | Cards, products, ban lists, search, stats | Mapped below |
 | [skc-suggestion-engine](https://github.com/ygo-skc/skc-suggestion-engine) | Go | Card links, archetypes, similar cards, trending, card of the day | Mapped below |
-| [skc-deck-api](https://github.com/ygo-skc/skc-deck-api) | Go | - | To map |
-| [skc-go](https://github.com/ygo-skc/skc-go) | Go | Shared Go code | To map |
-| [skc-batch](https://github.com/ygo-skc/skc-batch) | Kotlin | - | To map |
-| [nebu-api](https://github.com/ygo-skc/nebu-api) | Rust | - | To map |
-| [skc-swift](https://github.com/ygo-skc/skc-swift) | Swift | iOS app | To map |
+| [skc-deck-api](https://github.com/ygo-skc/skc-deck-api) | Go | Stores and serves deck lists | Mapped below |
+| [skc-go](https://github.com/ygo-skc/skc-go) | Go | ygo-service (gRPC card data) and the shared Go module | Mapped below |
+| [nebu-api](https://github.com/ygo-skc/nebu-api) | Rust | Card prices by set and rarity | Mapped below |
+| [skc-swift](https://github.com/ygo-skc/skc-swift) | Swift | iOS and iPadOS app | Mapped below |
 | [skc-droid](https://github.com/ygo-skc/SKCDroid) | Kotlin | Android app | To map |
 | [heart-api](https://github.com/project-next/heart-api) | TypeScript | YouTube uploads, events and site messages (lives in project-next) | To map |
 
@@ -247,7 +254,7 @@ The original SKC backend: a REST API over the card database that serves cards, p
 | | |
 | --- | --- |
 | Stack | Kotlin, Spring Boot 4 (WebFlux), coroutines, Spring Data JPA |
-| Database | MariaDB |
+| Database | MariaDB - it owns the card database's schema, which ygo-service also reads |
 | API docs | OpenAPI / Swagger UI, generated from the code |
 | Testing | JUnit unit tests, Cucumber integration tests (6 feature files), Gatling load tests in Scala |
 | Quality gates | GitHub Actions builds and runs the tests on every push; ktlint enforces the official Kotlin style |
@@ -360,3 +367,204 @@ flowchart LR
 - **Built to run small.** The container runs under a 60 MiB memory cap, so the code avoids allocations: pooled gzip writers and lean database projections.
 - **Fails soft.** Batch endpoints return valid, empty results for empty or partly unknown input, and the status endpoint reports each dependency separately instead of failing as a whole.
 - **Documented in depth.** A system design doc pins down every endpoint's contract, algorithm and tuning numbers, with sequence diagrams.
+
+---
+
+## skc-go - ygo-service and the shared Go module
+
+A Go monorepo holding two things the other Go services build on: **ygo-service**, a gRPC service that serves card data, and **common**, a shared module with the gRPC contracts, clients and utilities. Each is versioned and released on its own.
+
+| | |
+| --- | --- |
+| Stack | Go, gRPC + Protocol Buffers |
+| Database | The shared card database (MySQL), read-only |
+| API | 17 RPCs across 5 services - Health, Card, Product, Card Restriction, Score |
+| Testing | Go unit tests (testify) |
+| Quality gates | CodeQL security scanning |
+| Hosting | Docker container on AWS, gRPC over TLS |
+| Size | ~2.8k lines of Go, 450+ commits since January 2025 |
+
+### How it fits
+
+```mermaid
+flowchart LR
+    subgraph skcgo [skc-go]
+        direction TB
+        common[common module<br/>proto contracts, gRPC clients,<br/>logging, middleware, text parser]
+        ygo[ygo-service<br/>gRPC server]
+        common -- "contracts" --> ygo
+    end
+
+    sugg[skc-suggestion-engine] -- "gRPC" --> ygo
+    common -. "Go module" .-> sugg
+    common -. "Go module" .-> deck[skc-deck-api]
+    ygo --> db[(Card database)]
+    api[skc-api] -- "owns the schema" --> db
+```
+
+The contracts live in `common`, so ygo-service and every client compile against the same definitions.
+
+### What ygo-service serves
+
+| Service | What clients get |
+| --- | --- |
+| Card | Cards by ID or name (one or a batch), cards that reference a name in their text, archetype members and inclusions/exclusions, card colours, a random card |
+| Product | A product's cards, product summaries (one or a batch), products released the same day |
+| Card Restriction | A card's ban list timeline for a format |
+| Score | Genesys format point scores per card and date, current and scheduled |
+| Health | The service's status |
+
+### Engineering highlights
+
+- **Contract first.** The `.proto` files are the source of truth; servers and clients are generated from them, so a breaking change shows up at compile time.
+- **Thin handlers, rich repositories.** gRPC handlers only adapt requests; all SQL and domain logic lives in repositories, so each layer is easy to test.
+- **Batch lookups that report gaps.** Batch RPCs return what they found plus the IDs or names they didn't, instead of failing, and skip the database entirely for empty input.
+- **Shared plumbing.** Request-scoped structured logging, interceptors and middleware come from `common`, so every Go service logs the same fields the same way.
+- **Defensive defaults.** TLS, keepalives, message size and header caps are set on the server, and it fails fast at startup if the database isn't reachable.
+
+---
+
+## skc-deck-api - deck lists
+
+A Go API for storing and retrieving Yu-Gi-Oh! deck lists. It checks every submitted list against real card data, sorts it into Main and Extra Deck, enforces deck building rules, and can find the decks that feature a given card. It started in January 2024. Submitting decks isn't open to everyone yet, and skc-site doesn't call it yet.
+
+| | |
+| --- | --- |
+| Stack | Go, chi router, gRPC client (shared skc-go module) |
+| Database | MongoDB |
+| Testing | Go unit tests |
+| Quality gates | GitHub Actions unit tests, CodeQL security scanning |
+| Hosting | Docker container on AWS, HTTPS only (HTTP/2) |
+| Size | ~1k lines of Go, 370+ commits since January 2024 |
+
+### How a deck list is saved
+
+```mermaid
+flowchart LR
+    submit[Deck list submitted<br/>name, list, tags, video] --> check[Format checks<br/>name, encoding, URL, tags]
+    check --> parse[Read the card IDs<br/>and quantities]
+    parse --> lookup[Look up every card<br/>ygo-service over gRPC]
+    lookup --> split[Split into Main and<br/>Extra Deck, sort A-Z]
+    split --> rules[Deck rules<br/>Main 40-60, Extra up to 15,<br/>no unknown or repeated cards]
+    rules --> clean[Rewrite the list<br/>in one clean format]
+    clean --> store[(MongoDB)]
+```
+
+Only the quantity and card ID on each line are read - card names and headings are rebuilt by the server, so every stored list ends up in the same clean format however it was typed.
+
+### What it serves
+
+| Endpoint | What clients get |
+| --- | --- |
+| Save a deck list | Validates, cleans up and stores a new list |
+| Get a deck list | The list with full card details for its Main and Extra Deck |
+| Decks featuring a card | Every stored deck that runs a given card |
+| Status | The API's health and its downstream dependencies |
+
+### Engineering highlights
+
+- **Two-stage validation.** Cheap format checks run first; only lists that pass make the gRPC round trip to check the cards and the deck building rules.
+- **Normalised storage.** Lists are rewritten into one canonical format before they're stored, and card details are filled in from live card data when read, so stored decks never hold stale card text.
+- **Shared foundations.** The gRPC client, logging and middleware come from the skc-go module, the same plumbing the suggestion engine uses.
+
+---
+
+## nebu-api - card prices
+
+The newest and smallest SKC service, written in Rust: given a card name, it returns that card's current prices for each printing, by set and rarity. It's a lightweight layer over a card marketplace's price search, started in April 2026, and skc-site doesn't call it yet.
+
+| | |
+| --- | --- |
+| Stack | Rust (2024 edition), axum, tokio, reqwest, serde |
+| Logging | Structured JSON logs (tracing) |
+| Size | ~460 lines of Rust, 40+ commits since April 2026 |
+
+### How a price lookup works
+
+```mermaid
+flowchart LR
+    client([Client]) -- "card name,<br/>optional sets and rarities" --> nebu[nebu-api]
+    nebu -- "price search" --> market[Card marketplace]
+    market --> nebu
+    nebu -- "set, rarity, lowest price,<br/>market price" --> client
+```
+
+nebu-api narrows the search to Yu-Gi-Oh! singles, sorts by market price, keeps only exact name matches, and returns each printing's lowest price (with shipping, where known) and market price.
+
+### Engineering highlights
+
+- **Typed end to end.** The upstream request is built with small builder methods (`with_rarities`, `with_sets`, `as_card`), and both the request and response are strongly typed with serde, so a change in the upstream shape fails loudly instead of returning bad data.
+- **Tuned for a tiny footprint.** The release build uses link-time optimisation, a single codegen unit, stripped symbols and abort on panic, and swaps in the jemalloc allocator.
+- **Small responses.** Responses over 1 KB are gzip-compressed, and every response carries a short cache header.
+
+---
+
+## skc-swift - the iOS app
+
+SKC as a native iPhone and iPad app, written in SwiftUI: search, browse, ban lists, trending, and AI-powered card suggestions. It's a pure client, started in January 2023, that reads from the same backends as the website - and calls ygo-service directly over gRPC.
+
+| | |
+| --- | --- |
+| Stack | Swift, SwiftUI, SwiftData, gRPC Swift 2 + Protocol Buffers, Kingfisher |
+| Platforms | iOS and iPadOS 18.6+, with iOS 26 touches where available |
+| Sync | Recently viewed history synced across the user's devices with iCloud |
+| Testing | XCTest unit and UI test targets |
+| Size | ~14.5k lines of Swift, 1,100+ commits since January 2023 |
+
+### How it fits
+
+```mermaid
+flowchart LR
+    subgraph app [skc-swift]
+        direction TB
+        views[SwiftUI views<br/>5 tabs, each with its own<br/>navigation stack]
+        vms[View models]
+        net[Network layer<br/>REST + gRPC]
+        store[(SwiftData<br/>recently viewed)]
+        views --> vms --> net
+        vms --> store
+    end
+
+    net -- "REST" --> api[skc-api]
+    net -- "REST" --> sugg[skc-suggestion-engine]
+    net -- "REST" --> heart[heart-api]
+    net -- "gRPC" --> ygo[ygo-service<br/>in skc-go]
+    store <-. "iCloud sync" .-> cloud[(iCloud)]
+```
+
+REST covers most screens; gRPC serves ban list timelines, Genesys scores and products released on a given day.
+
+### Screens
+
+```mermaid
+flowchart TB
+    subgraph tabs [Tabs]
+        home[Home<br/>stats, card of the day,<br/>released on this day,<br/>upcoming products, YouTube]
+        restrictions[Restrictions<br/>TCG, Master Duel, Genesys,<br/>any past list]
+        browse[Browse<br/>cards and products<br/>with filters]
+        trending[Trending<br/>cards and products,<br/>rank changes]
+        search[Search<br/>live search, suggestions,<br/>recently viewed]
+    end
+
+    card[Card<br/>stats, effect breakdown,<br/>releases, ban history,<br/>suggestions, similar cards]
+    product[Product<br/>contents, metric charts,<br/>suggestions]
+    archetype[Archetype<br/>members, inclusions,<br/>exclusions]
+
+    home --> card
+    restrictions --> card
+    browse --> card
+    browse --> product
+    trending --> card
+    trending --> product
+    search --> card
+    card <--> product
+    card --> archetype
+```
+
+### Engineering highlights
+
+- **REST and gRPC side by side.** Most data comes over JSON, while a few calls use generated gRPC Swift clients built from the same `.proto` contracts as the Go services.
+- **Native navigation.** Each tab keeps its own navigation stack, and typed destinations let any list - search, suggestions, trending, browse, ban lists - open a card, product or archetype screen. On iOS 26, the tab bar shrinks on scroll and screens zoom in from where they were tapped.
+- **Consistent loading states.** Nearly every section shares one pattern: a loading view, an error view with Retry, and an empty state.
+- **Caching built in.** Responses are cached with `URLCache` and images with Kingfisher, each with size and time limits; Settings shows each cache's size and lets the user clear it.
+- **Genesys support.** Alongside TCG and Master Duel ban lists, the app shows the Genesys point format, with score ranges and sorting.
